@@ -2,3 +2,5 @@
 mlartifacts/
 __pycache__/
 .venv/
+reports/confusion.png
+reports/importances.json
