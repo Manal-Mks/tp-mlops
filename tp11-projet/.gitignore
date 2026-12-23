@@ -1,0 +1,7 @@
+api/.env
+db.sqlite3
+node_modules/
+.expo/
+dist/
+build/
+__pycache__/
