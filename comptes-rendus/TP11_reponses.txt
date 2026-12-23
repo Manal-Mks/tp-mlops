@@ -1,0 +1,174 @@
+﻿TP 11 - Applications web et mobile pour le modèle
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Avec la version 1 du site Flask, un montant de -5 donne un verdict. Pourquoi le
+modèle ne proteste-t-il pas ? À quels endroits du projet vérifie-t-on maintenant les données
+?
+
+Réponse :
+Le modèle ne sait pas ce qu'est un montant. Il reçoit des nombres et calcule toujours un
+résultat, même si la donnée est absurde. Avec -5, il a répondu « Transaction normale »,
+probabilité 0,0011. C'est au code de vérifier les données avant de prédire.
+
+On les vérifie maintenant à trois endroits :
+  - dans le site Flask, version 2, avec les bornes (BORNES) ;
+  - dans le site Django, avec le formulaire forms.py ;
+  - dans l'API, avec le schéma Transaction, qui répond 422. Elle protège aussi l'application
+    mobile.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Le site Flask charge model.pkl, le site Django appelle l'API. Comparez les deux
+approches quand une nouvelle version du modèle est livrée.
+
+Réponse :
+  - Flask : le modèle est copié dans le site. Il faut remplacer le fichier et redémarrer le
+    site. S'il y a plusieurs applications, il faut le faire pour chacune, et l'une d'elles
+    peut garder l'ancienne version par oubli.
+  - Django : le modèle est seulement dans l'API. On met à jour l'API une fois, et toutes les
+    applications utilisent la nouvelle version, sans modification, tant que le contrat ne
+    change pas.
+
+L'approche de Django est donc plus simple à maintenir. En contrepartie, le site ne peut plus
+prédire si l'API est arrêtée.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Dans Django, à quoi servent models.py, forms.py, views.py, urls.py et admin.py ?
+Que garde la base du site que le journal de l'API ne garde pas, et pourquoi ?
+
+Réponse :
+  - models.py décrit la table de la base (Verification).
+  - forms.py définit les champs du formulaire et leurs bornes.
+  - views.py reçoit le formulaire, appelle l'API et enregistre le résultat.
+  - urls.py dit quelle adresse ouvre quelle page.
+  - admin.py affiche l'historique dans l'administration.
+
+La base garde les données de la transaction : montant, ancienneté, nombre d'opérations et
+nuit. Le journal de l'API garde seulement la référence, la version, la probabilité et la
+durée.
+
+La base sert à la banque pour retrouver un dossier, et son accès est protégé par un compte.
+Un journal technique est souvent lu ou copié par plusieurs personnes et outils : il ne doit
+pas contenir de données de clients. La référence id_requete permet de faire le lien entre
+les deux.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Pourquoi l'application dans le navigateur (ports 8081 et 8082) a-t-elle besoin
+de CORS, alors que le site Django ou l'application sur un téléphone n'en ont pas besoin ?
+Que faire si une nouvelle page web tourne sur le port 8090 ?
+
+Réponse :
+CORS est une règle des navigateurs. Quand une page d'une adresse (localhost:8081) appelle
+une autre adresse (localhost:8000), le navigateur demande d'abord à l'API si elle
+l'autorise.
+
+Avec Django, l'appel part du serveur, pas du navigateur. Sur un téléphone, l'application
+n'est pas une page web. Dans les deux cas, aucun navigateur n'applique cette règle.
+
+Pour une page sur le port 8090, on ajoute http://localhost:8090 à ORIGINES_WEB dans le
+fichier .env, puis on redémarre l'API. Avec Docker, il faut supprimer le conteneur et le
+relancer avec docker run, car .env est lu à sa création. On vérifie ensuite que la nouvelle
+adresse est autorisée.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Que désigne localhost dans l'émulateur Android ? Pourquoi 10.0.2.2 échoue-t-il
+dans Chrome, et comment kIsWeb règle-t-il le problème ? Quelle adresse met-on pour un vrai
+téléphone ?
+
+Réponse :
+Dans l'émulateur, localhost désigne l'émulateur lui-même, pas l'ordinateur. Pour joindre
+l'ordinateur, il faut utiliser 10.0.2.2.
+
+Cette adresse n'existe que dans l'émulateur. Dans Chrome, l'appel ne trouve personne,
+attend, puis échoue.
+
+Dans le parcours Flutter, kIsWeb vaut true quand l'application tourne dans un navigateur. Le
+fichier config.dart choisit alors localhost, et sinon 10.0.2.2.
+
+Pour un vrai téléphone, on met l'adresse IP de l'ordinateur sur le wifi. Dans notre cas :
+http://192.168.11.104:8000. Le téléphone et l'ordinateur doivent être sur le même wifi.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Pourquoi teste-t-on la couche service (étape 12) avant d'écrire l'écran ? Que se
+passerait-il au cas 5 sans délai d'attente ?
+
+Réponse :
+Pour savoir d'où vient un problème. Si la couche service est déjà testée et qu'une erreur
+apparaît ensuite, on sait qu'elle vient de l'écran. C'est aussi plus rapide : une seule
+commande vérifie les cinq situations, y compris les pannes.
+
+Au cas 5, le serveur accepte la connexion mais ne répond jamais. Sans délai d'attente,
+l'application attendrait très longtemps, avec le bouton bloqué et sans aucun message. Avec
+le délai, elle affiche « Le service ne repond pas, reessayez. »
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Citez les quatre états de l'écran et expliquez pourquoi le bouton est désactivé
+pendant l'appel.
+
+Réponse :
+Les quatre états sont :
+  1. au repos : le formulaire est affiché, sans résultat ;
+  2. en chargement : l'appel est en cours ;
+  3. résultat : le verdict, la probabilité, la version et la référence ;
+  4. erreur : un message clair.
+
+Le bouton est désactivé pendant l'appel pour éviter les doubles envois. Sans cela, un
+utilisateur pressé pourrait cliquer plusieurs fois et envoyer la même demande plusieurs fois
+à l'API. Cela lui montre aussi que sa demande est en cours.
+
+--------------------------------------------------------------------------------------------
+
+Question 8. À l'étape 15, l'API est passée d'uvicorn à un conteneur sans modification des
+applications. Qu'est-ce qui l'a rendu possible ?
+
+Réponse :
+Le contrat est resté le même : la même adresse (http://localhost:8000), la même route
+(/v1/predict), la même clé, et les mêmes champs envoyés et reçus.
+
+Les applications connaissent seulement ce contrat. Elles ne savent pas comment l'API est
+lancée. De plus, la clé et les origines autorisées viennent du même fichier .env dans les
+deux cas. Mme Benali a obtenu la même probabilité dans l'application mobile et dans Django :
+0,6738.
+
+--------------------------------------------------------------------------------------------
+
+Question 9. La clé cle-app-mobile-tp11 est lue par Django dans .env, mais écrite dans la
+configuration de l'application mobile. Dans quel cas reste-t-elle secrète ? Que mettre en
+place pour une application grand public ?
+
+Réponse :
+Elle reste secrète avec Django : elle est sur le serveur, et le navigateur ne la voit
+jamais.
+
+Dans l'application mobile, elle n'est pas secrète. Elle est livrée avec l'application, et
+n'importe qui peut l'extraire ou la voir dans les outils du navigateur.
+
+Pour une application grand public, il faut :
+  - faire connecter chaque utilisateur avec son compte, et lui donner un jeton personnel qui
+    expire (OAuth2, JWT) ;
+  - garder la clé de l'API sur un serveur intermédiaire, jamais dans l'application ;
+  - limiter le nombre de demandes par utilisateur ;
+  - utiliser HTTPS.
+
+--------------------------------------------------------------------------------------------
+
+Question 10. Android refuse le HTTP en clair par défaut. Que faut-il changer avant de
+publier l'application, côté API et côté application ?
+
+Réponse :
+Côté API :
+  - la mettre en ligne sur un serveur, avec un nom de domaine ;
+  - activer HTTPS avec un certificat reconnu, souvent sur un serveur placé devant l'API
+    (Nginx par exemple).
+
+Côté application :
+  - remplacer l'adresse http://... par l'adresse https://... dans le fichier de
+    configuration ;
+  - retirer l'autorisation du HTTP en clair (usesCleartextTraffic) si elle a été ajoutée ;
+  - ne plus mettre de clé secrète dans l'application.

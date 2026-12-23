@@ -1,0 +1,75 @@
+﻿TP 3 - Enregistrer modèles et artefacts dans MLflow
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Citez trois éléments contenus dans le dossier model en plus du fichier
+sérialisé, et leur utilité.
+
+Réponse :
+  - MLmodel : la carte d'identité du modèle. Il indique comment le charger (les « flavors »
+    sklearn et python_function) et la signature des entrées.
+  - requirements.txt : la liste des bibliothèques Python nécessaires, avec leurs versions.
+  - python_env.yaml (ou conda.yaml) : la version de Python et de quoi recréer le même
+    environnement sur une autre machine.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Quelle est la différence entre une version et un alias ? Pourquoi le service
+d'inférence utilise-t-il un alias ?
+
+Réponse :
+Une version est un numéro fixe : la version 1 désignera toujours le même modèle. Un alias
+est une étiquette mobile, comme staging ou production, que l'on peut déplacer d'une version
+à une autre.
+
+Le service utilise l'alias pour ne pas dépendre d'un numéro. Pour mettre en production un
+nouveau modèle ou revenir en arrière, on déplace l'alias, sans toucher au code du service.
+C'est ce que montre l'étape 5.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Vous devez expliquer une décision prise il y a six mois. Quelles informations
+journalisées mobilisez-vous ?
+
+Réponse :
+Je pars de la version du modèle qui avait l'alias production à cette date, puis je remonte à
+son exécution MLflow. J'y trouve :
+  - les paramètres (nombre d'arbres, profondeur) ;
+  - le commit Git et la version du jeu de données, dans les tags ;
+  - les métriques et la matrice de confusion, pour connaître la fiabilité du modèle ;
+  - le fichier d'importance des variables ;
+  - le modèle lui-même, que je peux recharger pour rejouer la prédiction.
+
+Il faut aussi que le service ait gardé la trace de la décision : la date, la version
+utilisée et les données d'entrée, conservées de façon protégée. MLflow ne garde pas
+l'historique des déplacements d'alias, il faut donc le noter.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Pourquoi journaliser le commit Git et la version du jeu de données comme tags de
+l'exécution ?
+
+Réponse :
+Parce qu'un modèle est le résultat d'un code et de données. Avec les seuls paramètres, on ne
+peut pas le refaire.
+
+Le commit permet de retrouver le script exact, et la version des données permet de retrouver
+le bon fichier. En tags, ces informations sont visibles dans l'interface et on peut s'en
+servir pour rechercher ou filtrer les exécutions.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Quel est l'intérêt de la signature du modèle pour l'équipe qui développera l'API
+au TP 10 ?
+
+Réponse :
+La signature donne le nom et le type de chaque colonne attendue : montant, anciennete,
+freq_24h et nuit.
+
+L'équipe sait donc exactement quoi envoyer, sans lire le code d'entraînement. Elle peut s'en
+servir pour écrire le schéma d'entrée de l'API. De plus, une requête à laquelle il manque
+une colonne est refusée avec un message clair, au lieu de provoquer une erreur
+incompréhensible plus loin.
+
+La signature ne vérifie pas les bornes : un montant négatif passerait. C'est à l'API de
+contrôler cela.

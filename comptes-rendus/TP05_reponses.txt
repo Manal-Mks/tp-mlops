@@ -1,0 +1,119 @@
+﻿TP 5 - Explorer les plateformes AutoML et low-code
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Dans Orange, le kNN obtient 0,904 d'exactitude (CA) mais 0,478 de F1. Expliquez
+cet écart, puis pourquoi la normalisation le fait passer à 0,780.
+
+Réponse :
+Il n'y a qu'environ 11 % de fraudes. Un modèle qui répond toujours « pas de fraude » aurait
+déjà 0,886 d'exactitude. Le 0,904 du kNN est donc trompeur : son rappel est de 0,387, il
+rate environ six fraudes sur dix. Le F1 le montre, car il ne regarde que la classe fraude.
+
+Le kNN calcule des distances entre transactions. Sans normalisation, le montant (des
+centaines de MAD) écrase les autres variables, comme nuit qui vaut 0 ou 1. Après
+normalisation, toutes les variables ont la même échelle et comptent vraiment : le F1 passe à
+0,780.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Sans « Replicable training », le F1 de la forêt aléatoire change d'une exécution
+à l'autre. Pourquoi est-ce un problème en MLOps ? Citez le réglage équivalent dans KNIME et
+dans scikit-learn / FLAML.
+
+Réponse :
+Si le résultat change tout seul, on ne sait plus si une amélioration vient de notre réglage
+ou du hasard. On ne peut pas non plus refaire à l'identique un modèle mis en production.
+
+Réglages équivalents :
+  - KNIME : cocher « Use static random seed » et fixer la graine.
+  - scikit-learn : random_state=42.
+  - FLAML : seed=42, avec un budget en nombre d'essais (max_iter) plutôt qu'en secondes, car
+    un budget en temps dépend de la vitesse de la machine.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Matrice du Gradient Boosting (Orange) : 29 fraudes manquées, 15 fausses alertes.
+Laquelle de ces erreurs coûte le plus cher à une banque ? Quel réglage permettrait de
+déplacer l'équilibre ?
+
+Réponse :
+La fraude manquée. Avec les coûts du TP 2 (1 000 MAD par fraude manquée, 50 MAD par fausse
+alerte), les 29 fraudes manquées coûtent 29 000 MAD, contre 750 MAD pour les 15 fausses
+alertes.
+
+Le réglage est le seuil de décision, qui vaut 0,5 par défaut. Si on le baisse, on détecte
+plus de fraudes, mais on crée plus de fausses alertes. On choisit le seuil qui donne le coût
+total le plus bas, en tenant compte du nombre d'alertes que l'équipe peut traiter.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Pourquoi KNIME exige-t-il le nœud Number to String ? Quel est le geste
+équivalent dans Orange, et que se passe-t-il si on l'oublie ?
+
+Réponse :
+La colonne fraude contient des entiers 0 et 1. KNIME la voit comme une quantité, alors que
+ses nœuds de classification veulent des catégories. Number to String transforme 0 et 1 en
+texte, donc en deux classes.
+
+Dans Orange, on ouvre le widget File et on règle fraude sur le type « categorical » avec le
+rôle « target ».
+
+Si on l'oublie :
+  - dans KNIME, fraude n'apparaît pas dans la liste « Target column » ;
+  - dans Orange, le logiciel fait de la régression et Test and Score affiche MSE et RMSE au
+    lieu du F1.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Comparez le composant AutoML de KNIME et FLAML : qu'est-ce qui est automatisé,
+qu'est-ce qui reste à votre charge, et quelle trace de la recherche chacun laisse-t-il ?
+
+Réponse :
+  - KNIME automatise la préparation des données, le partage 80/20, l'entraînement de
+    plusieurs familles de modèles, leur réglage par validation croisée et le choix du
+    meilleur. Il reste à choisir la cible, la classe positive, la métrique et les modèles à
+    essayer. Trace : une vue avec le classement des modèles, et le workflow lui-même.
+  - FLAML automatise le choix de l'algorithme et de ses réglages dans le budget donné. Il
+    reste à écrire le code, découper les données, fixer le budget et la métrique, et évaluer
+    sur le test. Trace : un fichier journal avec les essais (flaml.log), et ce que l'on
+    envoie soi-même à MLflow.
+
+Dans les deux cas, la qualité des données, le choix de la métrique et la décision de mettre
+en production restent à notre charge.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Comment versionneriez-vous fraude-tp5.ows, tp5-fraude.knwf et fraude-gb.pkcls
+(TP 4 et 4 bis) ? Que manque-t-il à Orange et à KNIME Analytics Platform pour servir le
+modèle en production ?
+
+Réponse :
+  - fraude-tp5.ows : dans Git. C'est un fichier texte qui décrit le workflow, comme du code.
+  - tp5-fraude.knwf : dans Git aussi, car il est petit, mais c'est une archive : Git ne peut
+    pas montrer les différences ligne par ligne. S'il contient des données et devient lourd,
+    on le met dans DVC.
+  - fraude-gb.pkcls : dans DVC. C'est un modèle binaire produit par le workflow. Git ne suit
+    que son pointeur.
+
+Pour la production, il manque une API qui reçoit des requêtes, un registre de modèles avec
+alias, la planification et la surveillance. Orange s'arrête au fichier .pkcls : il faut
+écrire du code Python pour le servir. Pour KNIME, ces fonctions sont dans KNIME Business
+Hub, qui est payant.
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Le réglage manuel (0,8669) et FLAML (0,8636) battent Orange et KNIME sur ce jeu.
+Cela remet-il en cause l'intérêt du low-code ? Pour quel public et quel usage le
+recommanderiez-vous ?
+
+Réponse :
+Non. D'abord, les découpages ne sont pas les mêmes (stratifié dans Orange et KNIME, non
+stratifié pour FLAML) : un petit écart de F1 n'est pas une preuve. Ensuite, le low-code
+apporte autre chose : la rapidité, la visualisation et l'absence de code.
+
+Je le recommanderais à des analystes métier, à des débutants ou à une équipe qui veut tester
+une idée en une heure et la montrer à des non-techniciens.
+
+Pour un modèle en production, réentraîné souvent, testé et surveillé, je choisirais plutôt
+du code avec MLflow et DVC.

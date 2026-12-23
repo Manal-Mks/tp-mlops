@@ -1,0 +1,108 @@
+﻿TP 10 - Construire, déployer et sécuriser l'API REST du modèle
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Pour montant=abc, Flask a répondu 500 et FastAPI 422 (étape 2). Lequel aide le
+développeur de l'application cliente, et pourquoi ?
+
+Réponse :
+FastAPI. Le code 422 dit clairement que les données envoyées sont mauvaises, et la réponse
+JSON indique le champ fautif (montant) et la raison (ce n'est pas un nombre). Le développeur
+sait tout de suite quoi corriger.
+
+Le code 500 de Flask fait croire que le serveur est en panne, alors que l'erreur vient du
+client. La page HTML ne donne aucune indication utile, et une application ne peut pas
+facilement la lire.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Expliquez la différence entre les codes 404, 405 et 422 obtenus à l'étape 4.
+
+Réponse :
+  - 404 : l'adresse n'existe pas. On a appelé /predict au lieu de /v1/predict.
+  - 405 : l'adresse existe, mais pas avec cette méthode. On a fait GET sur /v1/predict, qui
+    n'accepte que POST.
+  - 422 : l'adresse et la méthode sont bonnes, mais les données sont refusées, par exemple
+    un montant de -5 ou un champ inconnu (pays).
+
+--------------------------------------------------------------------------------------------
+
+Question 5. L'espion de l'étape 9 a lu la clé admin. Une clé de 43 caractères aléatoires
+aurait-elle été protégée en HTTP ? Que faut-il donc toujours combiner ?
+
+Réponse :
+Non. En HTTP, tout circule en clair. L'espion n'a pas besoin de deviner la clé : il la lit,
+quelle que soit sa longueur, et peut ensuite la réutiliser.
+
+Il faut toujours combiner HTTPS et une clé forte. HTTPS empêche de lire la clé sur le
+réseau, et la clé longue et aléatoire empêche de la deviner.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. À l'étape 10, les 14 essais reçoivent 401 avant d'être comptés par
+limiter_debit. Un attaquant peut donc essayer des millions de clés. Proposez une protection.
+
+Réponse :
+Il faut limiter aussi les échecs. Par exemple, compter les réponses 401 par adresse IP,
+avant de vérifier la clé, et bloquer l'adresse pendant 15 minutes après 10 échecs en une
+minute (réponse 429).
+
+On peut placer cette règle dans une passerelle devant l'API (Nginx par exemple) et
+déclencher une alerte quand les 401 augmentent, car un attaquant peut changer d'adresse IP.
+
+La clé de 43 caractères aléatoires reste une protection importante : même avec des millions
+d'essais, il est pratiquement impossible de la deviner.
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Pourquoi .env figure-t-il à la fois dans .gitignore et dans .dockerignore ? Où
+placer la clé en production ?
+
+Réponse :
+Parce que la clé peut fuir par deux chemins différents :
+  - .gitignore empêche .env d'entrer dans le dépôt Git, où il resterait dans l'historique ;
+  - .dockerignore empêche .env d'être copié dans l'image Docker, où toute personne ayant
+    l'image pourrait le lire.
+
+En production, la clé est placée dans un coffre à secrets, comme Vault ou celui du
+fournisseur cloud. Elle est donnée au service au démarrage, par une variable
+d'environnement, et on la change régulièrement.
+
+--------------------------------------------------------------------------------------------
+
+Question 8. Le brouillon a renvoyé une probabilité pour nuit = 7 (étape 12). Pourquoi est-ce
+plus dangereux qu'une erreur 500 ?
+
+Réponse :
+Parce que personne ne voit le problème. Une erreur 500 se remarque : on sait qu'il n'y a pas
+de résultat et on corrige.
+
+Avec nuit = 7, l'API répond 200 avec une probabilité qui semble normale (0,8899), alors que
+la donnée n'a pas de sens. La banque peut bloquer ou accepter un paiement sur cette base, et
+l'erreur peut durer longtemps sans être détectée.
+
+C'est pourquoi il faut refuser la donnée avec un 422 avant d'appeler le modèle.
+
+--------------------------------------------------------------------------------------------
+
+Question 9. Parmi les 8 pratiques, lesquelles sont assurées par le code de l'API, et
+lesquelles par la façon de la déployer (serveur, conteneur, réseau) ?
+
+Réponse :
+Par le code de l'API :
+  - pratique 2, la clé d'API (fonction verifier_cle) ;
+  - pratique 4, la validation des données (schéma Transaction) ;
+  - pratique 5, la limite de débit (fonction limiter_debit) ;
+  - pratique 6, les erreurs discrètes (pas de debug=True) ;
+  - pratique 8, le journal sans clé ni donnée personnelle.
+
+Par le déploiement :
+  - pratique 1, HTTPS (certificat donné à uvicorn ou à un serveur placé devant) ;
+  - pratique 7, le conteneur sans privilèges (instruction USER app du Dockerfile).
+
+Par les deux :
+  - pratique 3, les secrets : le code lit la clé dans l'environnement, et c'est le lancement
+    qui la fournit (--env-file .env).
+
+En production, la limite de débit passe souvent aussi du côté du déploiement, dans une
+passerelle.

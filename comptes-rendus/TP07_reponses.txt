@@ -1,0 +1,120 @@
+﻿TP 7 - Automatiser les workflows MLOps
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Quelle différence de rôle entre un orchestrateur (Prefect), un outil
+d'automatisation low-code (Node-RED) et une chaîne d'intégration continue ?
+
+Réponse :
+  - Prefect exécute et surveille des traitements écrits en Python : il les planifie, relance
+    les tâches en échec et garde l'historique.
+  - Node-RED relie des événements à des actions, sans code : un bouton, une minuterie ou une
+    erreur déclenche un appel ou une alerte.
+  - Une chaîne d'intégration continue vérifie le code : à chaque modification envoyée sur
+    Git, elle lance les tests.
+
+Ils sont complémentaires : la CI valide le code, Prefect fait tourner le pipeline, Node-RED
+le déclenche et surveille le service.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Le workflow échoue à 6 h du matin un lundi. Comment l'équipe l'apprend-elle, et
+que doit-elle trouver ? Comment Node-RED pourrait-il aider ?
+
+Réponse :
+Dans ce TP, l'exécution apparaît en rouge dans l'interface Prefect, mais personne n'est
+prévenu : la tâche notifier ne s'exécute qu'en cas de succès. Il faut donc ajouter une
+alerte en cas d'échec, par courriel ou messagerie.
+
+L'équipe doit trouver : la tâche qui a échoué, l'heure, le message d'erreur (par exemple «
+F1 0.2013 < seuil 0.82 »), les journaux, et la confirmation que l'ancien modèle est toujours
+en service.
+
+Node-RED pourrait interroger régulièrement l'API de Prefect et envoyer un message dès qu'une
+exécution est en échec. Il pourrait aussi signaler qu'aucune exécution n'a eu lieu, par
+exemple si le worker est arrêté.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Pourquoi avoir mis deux réessais sur la tâche de pipeline, mais aucun sur la
+tâche de validation ?
+
+Réponse :
+La tâche de pipeline peut échouer pour une raison passagère : fichier occupé, disque ou
+réseau momentanément indisponible. Réessayer peut suffire.
+
+La validation compare un nombre à un seuil. Si le F1 est trop bas, il le sera encore dix
+secondes plus tard. Réessayer ferait perdre du temps et retarderait l'alerte. Cet échec
+n'est pas une panne, c'est une décision : le modèle est refusé.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Le bouton du flux 1 permet à n'importe qui de relancer le réentraînement. Quels
+risques voyez-vous, et quelles protections ajouteriez-vous ?
+
+Réponse :
+Risques :
+  - des clics répétés lancent plusieurs réentraînements et saturent la machine ;
+  - deux exécutions en même temps écrivent dans les mêmes fichiers ;
+  - quelqu'un relance avec de mauvaises données ;
+  - on ne sait pas qui a cliqué.
+
+Protections :
+  - un mot de passe sur Node-RED et sur l'API Prefect, avec des droits par personne ;
+  - une seule exécution à la fois, et un délai minimum entre deux lancements ;
+  - une demande de confirmation ;
+  - un journal avec le nom et l'heure ;
+  - la règle de qualité, qui empêche de toute façon un mauvais modèle d'être accepté.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Expliquez l'incident de la règle « otherwise » (étape 8). Quelle leçon en tirer
+pour toute surveillance automatique ?
+
+Réponse :
+Le switch avait une règle « si la prédiction vaut 1 » et une règle « otherwise » (tout le
+reste). Quand le service est tombé, le nœud http request a transmis un message d'erreur. Ce
+message n'était pas égal à 1, il est donc parti dans « otherwise » et s'est affiché comme «
+Transaction normale ». La panne était cachée. La règle a été remplacée par « == 0 ».
+
+La leçon : une surveillance ne doit jamais classer l'inconnu comme normal. Il faut décrire
+précisément les cas normaux, envoyer tout le reste en alerte, et tester volontairement la
+panne avant de faire confiance à la surveillance.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Quels avantages et quels risques voyez-vous à configurer un flux dans une
+interface graphique plutôt que dans un fichier versionné ? L'export JSON règle-t-il tous les
+problèmes ?
+
+Réponse :
+Avantages : c'est rapide, visuel, et accessible à quelqu'un qui ne programme pas.
+
+Risques : une modification ne laisse pas de trace, personne ne la relit, on ne sait pas qui
+l'a faite, et le flux est perdu si la machine tombe en panne.
+
+L'export JSON aide, car on peut le mettre dans Git et le restaurer. Mais il ne règle pas
+tout :
+  - il faut penser à refaire l'export après chaque changement ;
+  - les différences sont difficiles à lire, car le fichier contient des identifiants et des
+    positions ;
+  - les mots de passe ne sont pas exportés, il faut les gérer à part ;
+  - le fichier contient des adresses et des chemins propres au poste ;
+  - il n'y a toujours pas de tests automatiques.
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Quel événement, autre qu'une date ou un clic, pourrait déclencher le
+réentraînement ? Comment le détecteriez-vous ?
+
+Réponse :
+La dérive des données : les transactions actuelles ne ressemblent plus à celles de
+l'entraînement, par exemple si les montants augmentent de 30 % comme au TP 4.
+
+Pour la détecter, je comparerais chaque jour la distribution des nouvelles transactions à
+celle des données d'entraînement, avec un test statistique (Kolmogorov-Smirnov) ou un
+indicateur comme le PSI. Si l'écart dépasse un seuil, un flux Node-RED appelle l'API de
+Prefect pour lancer le réentraînement et prévient l'équipe.
+
+Deux autres événements possibles : une baisse du F1 quand les vraies étiquettes arrivent, ou
+l'arrivée d'un nouveau jeu de données, visible au changement d'empreinte md5 dans DVC.

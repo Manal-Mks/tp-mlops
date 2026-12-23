@@ -4,3 +4,13 @@ __pycache__/
 .venv/
 reports/confusion.png
 reports/importances.json
+
+# secrets et fichiers a ne pas envoyer
+.env
+certs/
+*.sqlite3
+node_modules/
+.expo/
+*.tar
+/models/*.pkl
+/data/transactions_fuite.csv

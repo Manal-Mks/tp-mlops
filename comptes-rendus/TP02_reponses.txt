@@ -1,0 +1,90 @@
+﻿TP 2 - Mettre en œuvre un pipeline MLOps simple
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Pourquoi l'étape d'entraînement ne doit-elle jamais refaire elle-même le
+découpage train / test ?
+
+Réponse :
+Parce que l'évaluation doit porter sur des lignes que le modèle n'a jamais vues.
+
+Si l'entraînement refaisait son propre découpage, avec une autre graine par exemple, des
+lignes de test pourraient se retrouver dans l'entraînement. Le modèle serait alors évalué
+sur des données déjà vues, et le F1 serait trop optimiste.
+
+Avec un seul découpage, fait dans preparer.py et écrit dans deux fichiers, toutes les étapes
+utilisent les mêmes lignes et les résultats restent comparables.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Quel intérêt y a-t-il à structurer les exécutions en parent et enfants plutôt
+qu'en une seule ?
+
+Réponse :
+L'exécution parente représente le pipeline complet, avec le résultat final. Chaque exécution
+enfant représente une étape : préparer, entraîner, évaluer.
+
+On voit ainsi tout de suite quelle étape a échoué et combien de temps chacune a pris, tout
+en gardant les étapes d'un même lancement regroupées. Avec une seule exécution, tout serait
+mélangé.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Le seuil de validation est fixé à 0,82. Comment le choisiriez-vous dans un vrai
+projet ?
+
+Réponse :
+Je ne le choisirais pas au hasard, mais à partir de trois éléments :
+  - le modèle actuellement en production : le nouveau doit faire au moins aussi bien ;
+  - le coût des erreurs, fixé avec le métier : une fraude manquée coûte plus cher qu'une
+    fausse alerte ;
+  - la variation normale du F1, mesurée par validation croisée, pour ne pas refuser un bon
+    modèle à cause du hasard.
+
+Le seuil serait écrit dans params.yaml, versionné, et revu régulièrement.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Que se passe-t-il si deux étudiants lancent le pipeline avec des params.yaml
+différents sans le versionner ?
+
+Réponse :
+Ils obtiennent deux modèles et deux F1 différents, avec le même code, sans comprendre
+pourquoi.
+
+MLflow garde les paramètres journalisés, donc on peut voir l'écart après coup. Mais le
+fichier exact est perdu, et le seuil de validation n'est pas journalisé : un modèle peut
+être accepté chez l'un et refusé chez l'autre.
+
+Il faut donc commiter params.yaml avec le code.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Quelle étape du pipeline serait la plus coûteuse sur un vrai jeu de données, et
+que cela implique-t-il ?
+
+Réponse :
+En général l'entraînement, surtout si l'on teste plusieurs réglages. Avec des données très
+volumineuses, la préparation peut aussi devenir longue.
+
+Cela implique de ne pas relancer cette étape pour rien : il faut garder en cache les étapes
+dont rien n'a changé, ce que fait DVC au TP 4. Il faut aussi vérifier les données avant
+d'entraîner, pour ne pas gaspiller des heures de calcul, et prévoir une machine adaptée pour
+cette étape.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Avec stratify=df['fraude'], le F1 passe de 0,8636 à 0,7849. Le modèle est-il
+devenu moins bon ? Que mesure-t-on réellement ?
+
+Réponse :
+Non. L'algorithme et les réglages sont les mêmes. Ce qui a changé, ce sont les lignes
+utilisées pour entraîner et pour tester.
+
+On ne mesure donc pas la qualité absolue du modèle, mais sa qualité sur un jeu de test
+précis. Le test ne contient qu'environ 140 fraudes : quelques fraudes plus difficiles
+suffisent à faire bouger le F1.
+
+Conclusion : un seul découpage ne suffit pas pour juger un modèle. Il vaut mieux utiliser
+une validation croisée et donner une moyenne avec son écart. Et on ne compare deux modèles
+que sur le même découpage.

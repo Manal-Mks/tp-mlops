@@ -1,0 +1,165 @@
+﻿TP 4 bis - Prendre en main Git (et ses équivalents DVC)
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Nommez les quatre zones de Git. Pour chaque commande de l'étape 2 (git add, git
+commit) et de l'étape 9 (git push, git pull), indiquez de quelle zone vers quelle zone elle
+déplace les fichiers.
+
+Réponse :
+Les quatre zones sont : le répertoire de travail, l'index, le dépôt local et le dépôt
+distant.
+  - git add : du répertoire de travail vers l'index.
+  - git commit : de l'index vers le dépôt local.
+  - git push : du dépôt local vers le dépôt distant.
+  - git pull : du dépôt distant vers le dépôt local, puis vers le répertoire de travail (git
+    pull = git fetch + fusion).
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Pourquoi data/ disparaît-il de git status après la création de .gitignore ?
+Donnez deux raisons de ne jamais commiter data/transactions.csv dans Git.
+
+Réponse :
+La règle data/*.csv dit à Git d'ignorer les CSV du dossier data. Comme ce dossier ne
+contient que ce fichier, il n'y a plus rien à afficher.
+
+Deux raisons de ne pas le commiter :
+  1. Git garde toutes les versions pour toujours : le dépôt grossirait à chaque changement.
+  2. Ce sont des données, pas du code : dans un vrai projet, elles seraient confidentielles
+     et se retrouveraient chez tous ceux qui clonent le dépôt. Leur place est dans DVC.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. À l'étape 4, git diff est vide juste après git add. Le changement est-il perdu ?
+Où est-il, et quelle commande le montre ?
+
+Réponse :
+Non, il n'est pas perdu : il est dans l'index, prêt à être commité.
+
+git diff compare le répertoire de travail et l'index. Après git add, les deux sont
+identiques, donc il n'affiche rien. Pour voir le changement, on utilise git diff --staged,
+qui compare l'index au dernier commit.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Comparez git restore et git revert : que modifie chacune, laquelle peut faire
+perdre du travail, laquelle utiliser sur un commit déjà poussé ?
+
+Réponse :
+  - git restore modifie un fichier du répertoire de travail : il efface les changements non
+    enregistrés. Avec --staged, il retire seulement le fichier de l'index.
+  - git revert crée un nouveau commit qui fait l'inverse d'un ancien commit. L'historique
+    est conservé.
+
+C'est git restore qui peut faire perdre du travail, car il efface sans demander de
+confirmation des changements qui n'étaient enregistrés nulle part.
+
+Sur un commit déjà poussé, on utilise git revert : il ne réécrit pas l'historique et ne gêne
+pas les collègues.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Que signifie « HEAD detached at v1 » ? Comment en sortir, et que faudrait-il
+faire pour y créer de nouveaux commits sans les perdre ?
+
+Réponse :
+Cela veut dire que l'on consulte directement le commit étiqueté v1, sans être sur une
+branche.
+
+Pour en sortir : git switch main.
+
+Si l'on veut y créer des commits, il faut d'abord créer une branche : git switch -c
+nom-de-la-branche. Sinon, les nouveaux commits n'appartiennent à aucune branche, et Git
+finit par les supprimer après notre départ.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Pourquoi la fusion de l'étape 7 est-elle un « fast-forward » alors que celle de
+l'étape 8 crée un commit de fusion à deux parents ? Appuyez-vous sur la sortie de git log
+--graph.
+
+Réponse :
+À l'étape 7, main n'avait pas bougé pendant l'essai. Le graphe est une ligne droite : Git
+avance simplement l'étiquette main jusqu'au commit de la branche. Aucun nouveau commit n'est
+nécessaire.
+
+À l'étape 8, les deux branches ont chacune un nouveau commit : profondeur 8 sur essai-a et
+profondeur 12 sur main. Le graphe se sépare en deux (|/), puis se rejoint (|\). Git doit
+créer un commit qui réunit les deux histoires, donc avec deux parents.
+
+Le conflit, lui, vient du fait que les deux branches ont modifié la même ligne.
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Expliquez le message « ! [rejected] ... (fetch first) » et la bonne procédure
+pour s'en sortir. Pourquoi git push --force est-il dangereux sur une branche partagée ?
+
+Réponse :
+Un collègue a poussé des commits que je n'ai pas encore. Git refuse mon envoi pour ne pas
+écraser son travail.
+
+La bonne procédure : git pull, résoudre le conflit s'il y en a un, puis git push.
+
+git push --force remplace la branche du serveur par la mienne. Les commits du collègue
+disparaissent donc de la branche partagée.
+
+--------------------------------------------------------------------------------------------
+
+Question 8. Après git clone, le collègue n'a pas de dossier data/. Pourquoi ? Quelles deux
+commandes lui redonnent le jeu de données, et que prouve la comparaison des empreintes MD5 ?
+
+Réponse :
+Git ne copie que ce qu'il suit. Or le CSV est exclu par .gitignore, et Git n'enregistre pas
+les dossiers vides.
+
+Les deux commandes sont :
+  1. git pull : il récupère le pointeur transactions.csv.dvc et la configuration DVC.
+  2. dvc pull : il télécharge le vrai fichier depuis le stockage.
+
+La même empreinte MD5 prouve que les deux fichiers ont exactement le même contenu : le
+collègue travaille bien sur les mêmes données.
+
+--------------------------------------------------------------------------------------------
+
+Question 9. Il n'existe pas de « dvc commit » au sens de git commit. Qui enregistre la
+version des données dans l'historique, et sous quelle forme ?
+
+Réponse :
+C'est Git. On lance dvc add, qui met à jour le pointeur transactions.csv.dvc, puis on
+commite ce pointeur avec git add et git commit.
+
+La version des données est donc enregistrée sous la forme d'un petit fichier texte qui
+contient l'empreinte md5. Le contenu est dans le cache DVC et dans le stockage distant.
+
+Une commande dvc commit existe, mais elle met seulement à jour le cache de DVC : elle
+n'ajoute rien à l'historique.
+
+--------------------------------------------------------------------------------------------
+
+Question 10. Complétez le tableau de correspondance Git <-> DVC de l'étape 10.
+
+Réponse :
+| Commande Git            | Équivalent DVC                                              |
+|-------------------------|-------------------------------------------------------------|
+| git init                | dvc init (dans un dépôt Git existant)                       |
+| git config              | dvc config                                                  |
+| git status              | dvc status                                                  |
+| git add                 | dvc add                                                     |
+| git commit              | délégué à Git (on commite le pointeur .dvc)                 |
+| git log                 | délégué à Git                                               |
+| git diff                | dvc diff                                                    |
+| git restore             | dvc checkout <fichier>                                      |
+| git switch v1           | git switch --detach v1, puis dvc checkout                   |
+| git revert              | délégué à Git : git revert, puis dvc checkout               |
+| git tag                 | délégué à Git                                               |
+| git switch -c           | dvc exp run (essai), dvc exp branch (vraie branche)         |
+| git merge               | dvc exp apply (pour un essai)                               |
+| git remote add          | dvc remote add                                              |
+| git push                | dvc push                                                    |
+| git clone               | délégué à Git : git clone, puis dvc pull                    |
+| git fetch               | dvc fetch                                                   |
+| git pull                | dvc pull                                                    |
+| git rm / git mv         | dvc remove / dvc move                                       |
+
+En résumé, Git garde le code et les pointeurs, DVC garde le contenu des données.

@@ -1,0 +1,73 @@
+﻿TP 4 - Versionner données et expérimentations avec DVC
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Pourquoi la taille du dépôt .git ne redescend-elle pas après suppression du gros
+fichier ?
+
+Réponse :
+Parce que Git a enregistré le contenu du fichier au moment du commit. Le supprimer ensuite
+l'enlève du dossier de travail, mais pas de la base interne de Git, justement pour pouvoir
+revenir en arrière.
+
+Même après git reset --hard HEAD~1, l'ancien commit reste conservé un certain temps dans le
+dossier .git. Et si ce commit avait été partagé, chaque collègue téléchargerait le fichier.
+C'est pourquoi les grosses données ne doivent pas être commitées dans Git.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Que contient le fichier .dvc, et où se trouvent réellement les données ?
+
+Réponse :
+Le fichier .dvc contient l'empreinte md5 du fichier, sa taille, le type d'empreinte et son
+nom. C'est un pointeur de 97 octets, suivi par Git.
+
+Les données se trouvent à trois endroits :
+  - dans le dossier de travail, data/transactions.csv ;
+  - dans le cache local de DVC, .dvc/cache ;
+  - dans le stockage distant, C:\dvcstore, après un dvc push.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. Un collègue lance git checkout v1 mais oublie dvc checkout. Que risque-t-il
+concrètement ?
+
+Réponse :
+Il a le code et le pointeur de la version 1, mais toujours le fichier de données de la
+version 2 (montants augmentés de 30 %).
+
+S'il entraîne un modèle, il croira avoir le résultat de la version 1 alors que les données
+sont celles de la version 2. Aucun message d'erreur ne s'affiche : c'est ce qui rend
+l'erreur dangereuse. S'il lance ensuite dvc add, il peut même enregistrer les mauvaises
+données.
+
+La commande dvc status permet de voir le problème, et dvc checkout le corrige.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Vous modifiez uniquement max_depth. Pourquoi l'étape de préparation n'est-elle
+pas rejouée ?
+
+Réponse :
+Parce que cette étape ne dépend pas de max_depth. Dans dvc.yaml, elle dépend seulement du
+script preparer.py, du fichier transactions.csv et du paramètre preparation.test_size.
+
+DVC compare ces éléments à ceux enregistrés dans dvc.lock. Rien n'a changé, donc il
+réutilise le résultat. L'étape entrainer, elle, déclare max_depth : elle est relancée. Elle
+produit un nouveau modèle, donc l'étape evaluer est relancée aussi.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. DVC et MLflow se recouvrent-ils ? Précisez ce que chacun apporte et pourquoi on
+utilise les deux.
+
+Réponse :
+Un peu : les deux peuvent garder des paramètres et des métriques, et comparer des essais.
+Mais leur rôle principal est différent.
+  - DVC gère les données et le pipeline : versions des fichiers, stockage, et relance des
+    seules étapes nécessaires.
+  - MLflow gère le suivi des exécutions et les modèles : interface de comparaison,
+    artefacts, registre, alias et mise en service.
+
+On utilise les deux car ils se complètent : DVC permet de refaire le modèle, MLflow permet
+de le retrouver, de le comparer et de le mettre en production.

@@ -1,0 +1,102 @@
+﻿TP 6 - Créer et déployer un modèle via une plateforme AutoML
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Le modèle retenu par H2O est un Stacked Ensemble. Qu'est-ce que c'est, et
+qu'est-ce que cela change pour expliquer une décision à un client dont la carte a été
+bloquée ?
+
+Réponse :
+C'est un modèle qui combine plusieurs modèles. Ici, dix modèles de base font chacun une
+prédiction, et un « méta-modèle » apprend à les combiner.
+
+L'explication devient plus difficile : la décision ne vient pas d'une règle ou d'un seul
+modèle, mais d'un mélange de dix. De plus, H2O ne fournit pas de contributions SHAP pour les
+Stacked Ensembles.
+
+Pour pouvoir dire au client « votre paiement a été bloqué à cause du montant et de l'heure
+», je préférerais un modèle simple, comme le XGBoost du même classement. Son AUC est presque
+la même : 0,9859 contre 0,9867.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Pourquoi avoir fixé max_models, seed et exclu Deep Learning ? Qu'aurait-on perdu
+avec max_runtime_secs=60 (voir la slide 10 de la partie 5) ?
+
+Réponse :
+Pour obtenir le même résultat à chaque lancement.
+  - max_models=10 : on essaie toujours le même nombre de modèles.
+  - seed=42 : les tirages au hasard sont toujours les mêmes.
+  - Deep Learning exclu : dans H2O, il n'est pas reproductible par défaut.
+
+Avec max_runtime_secs=60, on aurait perdu la reproductibilité : le nombre de modèles essayés
+en 60 secondes dépend de la vitesse et de la charge de la machine. Deux exécutions
+pourraient donner deux modèles et deux scores différents.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. La latence du modèle H2O est environ 50 fois celle du modèle FLAML pour la même
+décision. D'où vient cet écart ? Quel modèle choisiriez-vous pour autoriser un paiement en
+temps réel ?
+
+Réponse :
+L'écart vient de deux choses.
+  1. Le chemin est plus long : le service Python convertit la transaction, l'envoie au
+     serveur H2O (Java), attend le calcul, puis récupère le résultat. Avec FLAML, le modèle
+     est directement en mémoire dans le service Python.
+  2. Le calcul est plus lourd : l'ensemble H2O interroge dix modèles, alors que FLAML
+     utilise un seul LightGBM de 44 Ko.
+
+Pour un paiement en temps réel, je choisirais FLAML : 6 à 8 ms contre 260 à 450 ms dans les
+mesures de l'énoncé. L'écart de F1 est faible (0,8359 contre 0,8464), et le service ne
+dépend pas d'un deuxième serveur.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. À l'étape 7, que révèle le message « Object ... not found » sur l'architecture
+du service H2O ? Comment détecteriez-vous automatiquement cette panne (TP 7) ?
+
+Réponse :
+Il montre que le service MLflow ne contient pas le modèle. Le modèle vit dans la mémoire du
+serveur H2O. Quand H2O redémarre, sa mémoire est vide : le service répond encore, mais il ne
+peut plus prédire. Il dépend donc d'un autre serveur, qui est un point de panne.
+
+Pour le détecter, je ferais comme au TP 7 avec Node-RED : envoyer toutes les 10 secondes une
+vraie transaction de test, vérifier que le code est 200 et que la réponse contient une
+prédiction, et sinon écrire un incident et prévenir l'équipe. Vérifier seulement que le port
+répond ne suffit pas, puisqu'ici le service répondait avec une erreur 400.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Le réglage manuel du TP 3 a le meilleur F1. Quel modèle déploieriez-vous en
+production, et sur quels critères autres que le F1 ?
+
+Réponse :
+Je déploierais la forêt du TP 3. Elle a le meilleur F1 (0,8669), elle ne dépend que de
+Python et on peut expliquer ses décisions avec SHAP.
+
+Les critères autres que le F1 sont :
+  - la latence : le client attend la réponse ;
+  - la taille : 7,8 Mo pour la forêt, 4,7 Mo pour H2O, 44 Ko pour FLAML ;
+  - les dépendances : H2O demande Java et un serveur en plus ;
+  - l'explicabilité : il faut pouvoir justifier un blocage ;
+  - la facilité à refaire et à maintenir le modèle.
+
+Si la latence ou la taille devenaient la priorité, je prendrais FLAML.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Que faut-il conserver pour pouvoir reconstruire à l'identique le modèle H2O dans
+deux ans ?
+
+Réponse :
+  - le script src/h2o_automl.py, avec son commit Git ;
+  - les données exactes, versionnées avec DVC ;
+  - les réglages : max_models=10, seed=42, Deep Learning exclu, et le découpage
+    (random_state=42) ;
+  - la version exacte d'H2O (3.46.0.12) et de Java (17), ainsi que celles des bibliothèques
+    Python.
+
+Le plus sûr est de garder aussi une image Docker avec tout l'environnement. Garder seulement
+le fichier du modèle ne suffit pas : ce format binaire n'est lisible que par la même version
+d'H2O.

@@ -1,0 +1,75 @@
+﻿TP 1 - Découvrir la boîte à outils MLOps
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Quelle différence faites-vous entre un paramètre et une métrique dans MLflow ?
+Donnez un exemple de chaque.
+
+Réponse :
+Un paramètre est un réglage que l'on choisit avant l'entraînement. Une métrique est un
+résultat que l'on mesure après.
+
+Exemple de paramètre : max_depth = 12 (profondeur des arbres).
+
+Exemple de métrique : f1_test = 0,8636 (qualité du modèle sur les données de test).
+
+On change donc les paramètres pour essayer d'améliorer les métriques.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Deux exécutions ont un F1 très proche mais des durées très différentes. Laquelle
+promouvez-vous, et pourquoi ?
+
+Réponse :
+La plus rapide. Un écart de quelques millièmes de F1 n'est pas significatif : il peut venir
+du découpage des données. La durée, elle, se paie à chaque réentraînement.
+
+Dans ce TP, 300 arbres (profondeur 12) donnent 0,8636 et 500 arbres (profondeur 16) donnent
+0,8669. Le gain est de 0,003 seulement, alors que le deuxième modèle est plus lourd à
+entraîner, à stocker et à servir.
+
+Je choisirais la plus lente seulement si ce petit gain était confirmé sur plusieurs
+découpages et s'il avait une vraie valeur pour la banque.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. À quoi sert l'alias production plutôt que le numéro de version dans le code du
+service d'inférence ?
+
+Réponse :
+Le code demande toujours « models:/fraude-tp1@production ». Il n'a pas besoin de savoir de
+quelle version il s'agit.
+
+Pour changer de modèle, ou revenir à l'ancien, on déplace l'alias dans le registre. On ne
+modifie pas le code du service. Avec un numéro écrit en dur, il faudrait modifier et
+redéployer le code à chaque nouvelle version.
+
+Le service doit seulement recharger le modèle pour prendre en compte le changement.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Que contient exactement le fichier .dvc, et pourquoi Git ne doit-il pas suivre
+le CSV lui-même ?
+
+Réponse :
+Le fichier transactions.csv.dvc est un petit pointeur de 97 octets. Il contient l'empreinte
+md5 du fichier (6203c871...), sa taille (80901 octets), le type d'empreinte (md5) et son nom
+(transactions.csv). Il ne contient aucune donnée.
+
+Git ne doit pas suivre le CSV car il garde toutes les versions pour toujours : le dépôt
+grossirait à chaque changement et chaque clone deviendrait lent. De plus, des données de
+clients n'ont pas à se retrouver dans l'historique du code.
+
+Git suit donc le pointeur, et DVC s'occupe du vrai fichier.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Citez deux informations qu'il faudrait journaliser en plus pour qu'une exécution
+soit vraiment reproductible.
+
+Réponse :
+  1. Le commit Git du code, pour savoir quel script a produit le modèle.
+  2. L'empreinte md5 du jeu de données, pour savoir sur quelles données il a été entraîné.
+
+On peut y ajouter les réglages du découpage (test_size = 0,25 et random_state = 42), qui
+sont écrits dans le script.

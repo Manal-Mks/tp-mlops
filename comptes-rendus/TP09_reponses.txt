@@ -1,0 +1,82 @@
+﻿TP 9 - Conteneuriser un modèle avec Docker et le déployer sur Kubernetes
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Expliquez la différence entre une image et un conteneur à partir de l'étape 1.
+Après une modification de api/main.py, que faut-il faire pour que le conteneur utilise le
+nouveau code ?
+
+Réponse :
+L'image est un modèle figé, par exemple python:3.12-slim : elle contient Python et ses
+fichiers. Le conteneur est une exécution de cette image. À l'étape 1, on a lancé plusieurs
+conteneurs à partir de la même image. Supprimer le conteneur « essai » n'a pas supprimé
+l'image.
+
+Après une modification de api/main.py, il faut :
+  1. reconstruire l'image avec docker build ;
+  2. supprimer l'ancien conteneur avec docker rm -f ;
+  3. en lancer un nouveau avec docker run.
+
+Redémarrer l'ancien conteneur ne suffit pas : il utilise toujours l'ancienne image.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. Pourquoi requirements.txt utilise-t-il == ? Que risquerait-on avec scikit-learn
+sans version, sachant que le modèle a été entraîné avec la 1.9.1 ?
+
+Réponse :
+Le signe == fixe la version exacte. L'image sera donc la même aujourd'hui et dans six mois.
+
+Sans version, pip installerait la dernière version de scikit-learn. Or un fichier model.pkl
+n'est garanti que pour la version qui l'a créé. Avec une autre version, on peut avoir :
+  - un avertissement (InconsistentVersionWarning) ;
+  - une erreur au chargement, et le service ne démarre pas ;
+  - ou, plus dangereux, des résultats différents sans message clair.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. Quelle est la différence entre RUN et CMD ? Pourquoi --host 0.0.0.0 ? EXPOSE
+8000 suffit-il à rendre le service joignable depuis votre machine ?
+
+Réponse :
+  - RUN s'exécute pendant la construction de l'image, par exemple pour installer les
+    bibliothèques. CMD s'exécute au démarrage du conteneur : ici, il lance uvicorn.
+  - --host 0.0.0.0 fait écouter le service sur toutes les interfaces du conteneur. Avec
+    127.0.0.1, il n'accepterait que les appels venant de l'intérieur du conteneur.
+  - Non, EXPOSE 8000 ne suffit pas : c'est seulement une indication. Il faut publier le port
+    au lancement avec -p 8000:8000.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. Quel est le rôle du Deployment, du Service et de l'étiquette app: fraude-api ?
+Que se passerait-il si le selector du Service indiquait app: fraude ?
+
+Réponse :
+  - Le Deployment maintient le nombre de pods demandé, les recrée s'ils disparaissent et
+    gère les mises à jour.
+  - Le Service donne une adresse unique (http://fraude-api) et répartit les requêtes entre
+    les pods prêts.
+  - L'étiquette app: fraude-api fait le lien : elle permet au Deployment et au Service de
+    reconnaître leurs pods.
+
+Si le selector indiquait app: fraude, le Service ne trouverait aucun pod. Les pods
+tourneraient normalement, mais les appels à http://fraude-api échoueraient. La commande
+kubectl get endpoints fraude-api montrerait une liste vide.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Pourquoi les pods passent-ils par 0/1 avant 1/1 ? Sans readinessProbe, que se
+serait-il passé pour les clients lors du déploiement de la version 2.1 ?
+
+Réponse :
+0/1 veut dire que le conteneur est démarré mais pas encore prêt : Python charge les
+bibliothèques et le modèle, et /health ne répond pas encore. Quand /health répond, le pod
+passe à 1/1 et reçoit des requêtes.
+
+Sans readinessProbe, Kubernetes considère un pod comme prêt dès que son conteneur démarre.
+Pour la version 2.1, qui plante au démarrage, il aurait envoyé des requêtes à un pod
+incapable de répondre, et il aurait pu commencer à arrêter les anciens pods. Les clients
+auraient donc eu des erreurs.
+
+Avec la sonde, le pod en panne n'est jamais prêt : il ne reçoit rien et les deux pods 2.0
+continuent de servir.

@@ -1,0 +1,164 @@
+﻿TP 8 - Appliquer des techniques XAI
+Compte rendu - Réponses aux questions
+============================================================================================
+
+Question 1. Rédigez la phrase destinée à Mme Benali, puis le contrefactuel que vous lui
+proposeriez. Pourquoi pas « ayez 92 mois d'ancienneté » ?
+
+Réponse :
+Phrase : « Madame Benali, votre paiement de 1 800 MAD a été suspendu pour vérification,
+principalement parce qu'il a été effectué la nuit et que son montant est élevé. »
+
+Contrefactuel : « Le même paiement effectué en journée n'aurait pas été suspendu. »
+
+On ne lui dit pas « ayez 92 mois d'ancienneté » car elle ne peut rien y faire : elle a 30
+mois d'ancienneté, il lui faudrait attendre plus de cinq ans. Un bon contrefactuel doit être
+réalisable. Changer l'heure du paiement est possible tout de suite, changer son ancienneté
+ne l'est pas.
+
+--------------------------------------------------------------------------------------------
+
+Question 2. MDI, permutation et SHAP global donnent-ils le même classement ? Expliquez la
+différence sur nuit entre MDI (0,093) et permutation (0,193).
+
+Réponse :
+Non, pas exactement. Le montant est premier partout, mais la suite change :
+  - MDI : montant, anciennete, freq_24h, nuit
+  - Permutation : montant, freq_24h, anciennete, nuit
+  - SHAP global : montant, anciennete, nuit, freq_24h
+
+Les trois dernières variables ont des valeurs proches, donc leur ordre n'est pas très
+solide.
+
+Pour nuit, l'écart vient de la méthode. Le MDI compte combien une variable sert à couper les
+arbres, sur les données d'entraînement. Il favorise les variables qui ont beaucoup de
+valeurs, comme le montant. La variable nuit n'a que deux valeurs : une branche ne peut la
+couper qu'une seule fois, elle est donc sous-estimée.
+
+La permutation mesure, sur les données de test, la perte de F1 quand on mélange la variable.
+Elle montre que nuit compte vraiment pour la prédiction.
+
+--------------------------------------------------------------------------------------------
+
+Question 3. LIME : quelles contributions sont stables, lesquelles changent de signe ? Quelle
+règle adopter avant de communiquer une explication à un client ?
+
+Réponse :
+Stables : le montant (de +0,38 à +0,50) et nuit (de +0,18 à +0,25). Elles sont toujours
+positives.
+
+Changent de signe : l'ancienneté avec 500 voisins (de -0,007 à +0,060), et la fréquence avec
+2 000 voisins (de -0,037 à +0,012).
+
+Règle : relancer l'explication avec plusieurs graines et ne communiquer que les causes qui
+gardent le même signe et une valeur importante. Ici, seulement le montant et la nuit. On
+peut aussi vérifier qu'elles sont confirmées par SHAP, ce qui est le cas.
+
+--------------------------------------------------------------------------------------------
+
+Question 4. À l'étape 7, quelle information a révélé la fuite, et pourquoi un F1 de 0,93
+aurait-il dû alerter ?
+
+Réponse :
+C'est l'importance par permutation : statut_enquete arrive en tête avec 0,754, loin devant
+le montant (0,285). Or cette information n'est connue qu'après l'enquête, donc après la
+décision. Le modèle ne pourrait pas l'avoir au moment du paiement.
+
+Le F1 de 0,9323 aurait dû alerter car tous les autres modèles, réglés à la main ou par
+AutoML, plafonnent autour de 0,86-0,87 sur les mêmes données. Un gain aussi brutal, obtenu
+en ajoutant une seule colonne, est rarement une bonne nouvelle : c'est souvent le signe
+d'une fuite.
+
+--------------------------------------------------------------------------------------------
+
+Question 5. La logistique avec log(montant) atteint 0,8593 contre 0,8636 pour la forêt. Quel
+modèle mettriez-vous en production pour bloquer des paiements, et pourquoi ?
+
+Réponse :
+La régression logistique avec log(montant).
+
+L'écart est de 0,004 seulement : il est trop petit pour être significatif sur 1 250
+transactions. En échange, on gagne :
+  - une explication directe et exacte, avec un coefficient par variable ;
+  - un comportement régulier : plus le montant augmente, plus le risque augmente ;
+  - un modèle très léger et rapide.
+
+Quand on bloque l'argent d'un client, il faut pouvoir se justifier. Je garderais la forêt
+comme point de comparaison, pour vérifier que l'écart reste faible.
+
+--------------------------------------------------------------------------------------------
+
+Question 6. Le modèle ne voit pas le groupe. Pourquoi les clients honnêtes du groupe B
+ont-ils deux fois plus de fausses alertes ? Quelle métrique d'équité choisiriez-vous, et
+pourquoi ?
+
+Réponse :
+Parce que le modèle utilise l'ancienneté, qui est liée au groupe. Le groupe B contient plus
+de clients récents, et le modèle considère les clients récents comme plus risqués.
+L'ancienneté joue le rôle de variable « proxy » : retirer le groupe des données ne suffit
+pas à garantir l'équité.
+
+Je choisirais l'écart de taux de fausses alertes entre les groupes : 1,08 % pour A et 2,13 %
+pour B. C'est cette erreur que subit un client honnête : son paiement est bloqué sans
+raison. Je surveillerais aussi le rappel, qui est presque identique ici (0,846 et 0,855).
+
+Le simple taux d'alerte ne convient pas, car le taux réel de fraude n'est pas le même dans
+les deux groupes (8,1 % et 15,5 %).
+
+--------------------------------------------------------------------------------------------
+
+Question 7. Orange partage la contribution de nuit entre deux colonnes et H2O donne des
+log-cotes : comment comparer honnêtement des explications venant d'outils différents ?
+
+Réponse :
+  - Pour Orange, on additionne les deux colonnes : 0,18 + 0,17, soit environ +0,36 pour nuit
+    avec les valeurs non arrondies. On compare ensuite cette somme aux autres outils.
+  - Pour H2O, on ne compare pas directement les chiffres : +3,38 en log-cote et +0,37 en
+    probabilité ne sont pas dans la même unité. On compare le signe et le classement des
+    variables. On peut convertir le total en probabilité (3,677 donne 0,975), mais pas
+    chaque contribution séparément.
+  - Il faut utiliser le même dossier, la même classe cible (fraude = 1), et préciser le
+    modèle et les données de référence, car ils ne sont pas identiques.
+
+Comparés ainsi, tous les outils disent la même chose : les deux causes principales sont la
+nuit et le montant.
+
+--------------------------------------------------------------------------------------------
+
+Question 8. Le garde-fou 1 de l'étape 14 repère statut_enquete par son nom. Si la colonne
+fautive s'appelait montant_verifie, quel garde-fou la détecterait encore ? Calculez la part
+de la variable en tête.
+
+Réponse :
+Le garde-fou 1 la détecterait toujours, car il compare les noms à une liste de quatre
+variables autorisées, et montant_verifie n'y est pas. Mais si quelqu'un l'ajoutait à la
+liste en croyant que c'est une variable normale, il ne resterait que le garde-fou 2, qui ne
+regarde pas le nom.
+
+Calcul de la part :
+
+0,754 / (0,754 + 0,285 + 0,056 + 0,046 + 0,045) = 0,754 / 1,186 = 0,636, soit environ 64 %.
+
+C'est plus que la limite de 60 % : le modèle est refusé. Pour le bon modèle, le montant
+représente 44 %, il est donc accepté.
+
+La marge est faible (64 % contre 60 %) : une fuite plus discrète pourrait passer. La
+meilleure protection reste de se demander, pour chaque variable, si elle est connue au
+moment de la décision.
+
+--------------------------------------------------------------------------------------------
+
+Question 9. Quels éléments de ce TP permettraient de reconstituer la décision de Mme Benali
+dans six mois ?
+
+Réponse :
+  - son dossier : 1 800 MAD, 30 mois, 4 opérations, la nuit ;
+  - la version du modèle utilisée, avec le commit Git et la version DVC des données ;
+  - la probabilité obtenue et le seuil de décision (0,5) ;
+  - les contributions SHAP et l'image reports/shap_benali.png ;
+  - la phrase et le contrefactuel envoyés à la cliente ;
+  - la fiche modèle MODEL_CARD.md et les explications journalisées dans MLflow (expérience
+    tp8-explicabilite).
+
+Avec tout cela, on peut recharger le même modèle et vérifier que l'on retrouve la même
+probabilité et les mêmes causes.
